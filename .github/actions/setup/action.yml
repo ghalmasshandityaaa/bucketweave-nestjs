@@ -1,0 +1,32 @@
+name: setup
+description: Installs this repository and bucketweave from the main branch of its own repository, and prints its commit.
+inputs:
+  node:
+    description: Version of Node.js
+    default: "24"
+  nest:
+    description: Major version of NestJS
+    default: "12"
+runs:
+  using: composite
+  steps:
+    # Not on npm yet. scripts/link-node.mjs packs it and prints the commit.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with: { persist-credentials: false, repository: ghalmasshandityaaa/bucketweave-node, ref: main, path: bucketweave-node }
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with: { package_json_file: bucketweave-nestjs/package.json }
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node }}
+        cache: pnpm
+        cache-dependency-path: "*/pnpm-lock.yaml"
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+      working-directory: bucketweave-nestjs
+    - if: inputs.nest == '11'
+      run: pnpm add -D @nestjs/common@^11 @nestjs/core@^11 @nestjs/microservices@^11 @nestjs/platform-express@^11 @nestjs/testing@^11
+      shell: bash
+      working-directory: bucketweave-nestjs
+    - run: node scripts/link-node.mjs ../bucketweave-node
+      shell: bash
+      working-directory: bucketweave-nestjs

@@ -1,0 +1,6 @@
+# `bucketweave` is not on npm yet, so an install must not look for it there: scripts/link-node.mjs brings it in.
+autoInstallPeers: false
+
+allowBuilds:
+  # Its postinstall (Nest 11) only asks for donations.
+  '@nestjs/core': false

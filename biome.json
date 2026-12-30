@@ -1,0 +1,12 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "files": { "includes": ["src/**", "test/**", "scripts/**", "example/**", "bench/**"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "single" }, "parser": { "unsafeParameterDecoratorsEnabled": true } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": { "useImportType": "off" }
+    }
+  }
+}

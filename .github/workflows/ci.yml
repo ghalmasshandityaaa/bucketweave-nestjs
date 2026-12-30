@@ -1,0 +1,122 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: bucketweave-nestjs
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, path: bucketweave-nestjs }
+      - uses: ./bucketweave-nestjs/.github/actions/setup
+      # Build, format, lint, types of tests and example, and what the documents say.
+      - run: pnpm check
+      - run: node scripts/check-docs.mjs ../bucketweave-node
+      - run: pnpm bench
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.13", "24", "26"]
+        nest: ["11", "12"]
+    services: &services
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+      rustfs:
+        image: rustfs/rustfs:1.1.0
+        env: { RUSTFS_ACCESS_KEY: testrustfs, RUSTFS_SECRET_KEY: testrustfs-secret-not-real }
+        ports: ["19000:9000"]
+    env: &env
+      BW_REQUIRE_INTEGRATION: "1"
+      BW_PG_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+      BW_S3_B_ENDPOINT: http://127.0.0.1:19000
+      BW_S3_B_REGION: us-east-1
+      BW_S3_B_ACCESS_KEY: testrustfs
+      BW_S3_B_SECRET_KEY: testrustfs-secret-not-real
+      BW_S3_B_BUCKET: bw-a
+    steps:
+      - *checkout
+      - uses: ./bucketweave-nestjs/.github/actions/setup
+        with: { node: "${{ matrix.node }}", nest: "${{ matrix.nest }}" }
+      - run: pnpm exec playwright-core install --with-deps chromium-headless-shell
+      - name: Create the bucket
+        run: node ../bucketweave-node/scripts/buckets.mjs
+      - run: pnpm test
+
+  systems:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - *checkout
+      - uses: ./bucketweave-nestjs/.github/actions/setup
+      # Without the BW_* variables, the tests with real services are skipped.
+      - run: pnpm test
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services: *services
+    env: *env
+    steps:
+      - *checkout
+      - uses: ./bucketweave-nestjs/.github/actions/setup
+      - name: Create the bucket
+        run: node ../bucketweave-node/scripts/buckets.mjs
+      - name: Both packed libraries work in an application of their own, with Nest 12 and 11
+        run: node scripts/consumer.mjs 12 && node scripts/consumer.mjs 11
+      - name: Pack, and try to publish
+        run: |
+          mkdir release
+          pnpm pack --pack-destination release
+          npm publish --dry-run --ignore-scripts ./release/*.tgz
+      - name: List of components
+        run: >
+          docker run --rm -v "$PWD:/repo:ro"
+          anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+          scan file:/repo/pnpm-lock.yaml -o cyclonedx-json > release/sbom.cdx.json
+      - run: sha256sum -- * | tee SHA256SUMS
+        working-directory: bucketweave-nestjs/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: package, path: bucketweave-nestjs/release }
+
+  supply-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: No secrets
+        run: >
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          dir /repo --no-banner --redact
+      - uses: ./bucketweave-nestjs/.github/actions/setup
+      - run: pnpm audit
+      # What bucketweave brings along.
+      - run: npm audit
+        working-directory: bucketweave-nestjs/.scratch/bucketweave
+      - run: node scripts/licenses.mjs

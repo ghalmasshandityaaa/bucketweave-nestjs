@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "outDir": "../.scratch",
+    "declaration": false,
+    // Its types are what playwright-core uses.
+    "lib": ["es2024", "esnext.disposable", "dom"]
+  },
+  "include": [".", "../example"]
+}
