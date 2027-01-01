@@ -1,5 +1,7 @@
 # bucketweave-nestjs
 
+[Website](https://ghalmasshandityaaa.github.io/bucketweave/) · [NestJS guide](https://ghalmasshandityaaa.github.io/bucketweave/docs/languages/nestjs/) · [API reference](https://ghalmasshandityaaa.github.io/bucketweave/docs/reference/nestjs/)
+
 [bucketweave](https://github.com/ghalmasshandityaaa/bucketweave-node) for NestJS: store files in several S3-compatible buckets under names of your own. The library picks a bucket that has room, remembers in SQL where each file lies, and goes on with the next bucket when one is full or fails.
 
 This package only connects the library to Nest: it opens the client when the application starts, injects it, and closes it at the end. It adds no routes, no timers and no tables.
